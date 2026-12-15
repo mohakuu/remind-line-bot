@@ -1,32 +1,25 @@
-var moment = Moment.load();
-var spreadsheet_u = SpreadsheetApp.openById("");
-var sheet_u = spreadsheet_u.getSheetByName("wait");
+// ユーザーごとの返信待ち状態（wait シート: A列 = ユーザーID, B列 = 返信待ち状態）
 
-function setWait_u(row,num){
-  sheet_u.getRange(row, 2).setValue(num);
+function userSheet_() {
+  return getSheet_(USER_SHEET_NAME);
 }
 
-function getWaitAndRow_u(userId){
-  var dat = sheet_u.getDataRange().getValues();
-  for(var i=0;i<dat.length; i++){
-    if(userId===dat[i][0]){
-       return [dat[i][1],i+1];
-  　} 
- }
- sheet_u.appendRow([userId,0]);
- dat = sheet_u.getDataRange().getValues();
- for(var i=0;i<dat.length; i++){
-    if(userId===dat[i][0]){
-       return [dat[i][1],i+1];
-  　} 
- }
- return [0,10];
+/**
+ * ユーザーの返信待ち状態を取得する。未登録のユーザーは追加する
+ * @return {{wait: number, row: number}}
+ */
+function getUserWait(userId) {
+  const sheet = userSheet_();
+  const data = sheet.getDataRange().getValues();
+  for (let i = 0; i < data.length; i++) {
+    if (data[i][0] === userId) {
+      return { wait: Number(data[i][1]) || WAIT.NONE, row: i + 1 };
+    }
+  }
+  sheet.appendRow([userId, WAIT.NONE]);
+  return { wait: WAIT.NONE, row: sheet.getLastRow() };
 }
-function userdel(userId){
-  for(var i=0;i<dat.length; i++){
-    if(userId===dat[i][0]){
-       sheet_u.deleteRows(i+1);
-  　} 
- }
 
+function setUserWait(row, wait) {
+  userSheet_().getRange(row, 2).setValue(wait);
 }

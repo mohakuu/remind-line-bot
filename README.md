@@ -40,10 +40,11 @@ Google Apps Script (GAS) で動作し、データは Google スプレッドシ�
 
 | ファイル | 内容 |
 | --- | --- |
-| `コード.gs` | Webhook のエントリポイント `doPost`、リマインド処理 `remind`、画像保存などのメイン処理 |
+| `config.gs` | 設定値（スクリプトプロパティ）の読み込みと、返信待ち状態の定数 `WAIT` |
+| `コード.gs` | Webhook のエントリポイント `doPost` と状態ごとのハンドラ、リマインド処理 `remind` |
 | `line.gs` | LINE Messaging API へのメッセージ送信（返信・プッシュ・クイックリプライ・日付選択など） |
-| `sheet.gs` | 食品データ用スプレッドシートの読み書き |
-| `sheet_user.gs` | ユーザーごとの返信待ち状態を管理するシートの読み書き |
+| `sheet.gs` | 食品データ（`webhook` / `webhook2` シート）の読み書き |
+| `sheet_user.gs` | ユーザーごとの返信待ち状態（`wait` シート）の読み書き |
 | `date.gs` | テキストからの賞味期限の抽出・日付フォーマット |
 
 ### スプレッドシートの構成
@@ -77,15 +78,16 @@ Google Apps Script (GAS) で動作し、データは Google スプレッドシ�
 3. 画像保存用の **Google ドライブのフォルダ** を作成する
 4. Google Apps Script プロジェクトを作成し、本リポジトリの `.gs` ファイルをすべて追加する
 5. ライブラリ **Moment.js**（`Moment`）を追加する
-6. 以下の値をコードに設定する
-   - `line.gs` の `channel_access_token`：LINE のチャネルアクセストークン
-   - `sheet.gs` / `sheet_user.gs` の `SpreadsheetApp.openById("")`：スプレッドシートの ID
-   - `コード.gs` の `saveImageAndGetId` 内の `DriveApp.getFolderById(...)`：画像保存フォルダの ID
+6. **スクリプトプロパティ**（プロジェクトの設定 > スクリプト プロパティ）に以下を登録する
+
+   | プロパティ | 値 |
+   | --- | --- |
+   | `LINE_CHANNEL_ACCESS_TOKEN` | LINE のチャネルアクセストークン |
+   | `SPREADSHEET_ID` | 手順 2 のスプレッドシートの ID |
+   | `DRIVE_FOLDER_ID` | 手順 3 のフォルダの ID |
 7. 画像から文字を読み取る `vision(image)` 関数を用意する（Cloud Vision API を呼び出し、`[ラベル, 読み取ったテキスト]` を返す。本リポジトリには含まれていません）
 8. **ウェブアプリとしてデプロイ**（アクセス：全員）し、発行された URL を LINE の Webhook URL に設定する
 9. `remind` 関数に **時間主導型トリガー**（例：毎朝1回）を設定する
-
-> アクセストークンなどの秘密情報はリポジトリにコミットせず、スクリプトプロパティ（`PropertiesService`）で管理することをおすすめします。
 
 ## 使用技術
 

@@ -1,137 +1,142 @@
-var moment = Moment.load();
-var spreadsheet = SpreadsheetApp.openById("");
-var sheet = spreadsheet.getSheetByName("webhook");
-var sheet2 = spreadsheet.getSheetByName("webhook2");
-//返信待ち状態の値を挿入
-function setWait(row,num){
-  sheet.getRange(row, 7).setValue(num);
-}
-//品物の名前を挿入
-function setLabel(row,label){
-  sheet.getRange(row, 3).setValue(label);
-}
-//賞味期限と賞味期限の一日前と三日前の日付けを挿入
-function setRowDate(row,expirainDate){
-  var m = Moment.moment(expirainDate);
-  sheet.getRange(row, 4).setValue(m.format('YYYY/MM/DD'));
-  m.date(m.date()-1);
-  sheet.getRange(row, 5).setValue(m.format('YYYY/MM/DD'));
-  m.date(m.date()-2);
-  sheet.getRange(row, 6).setValue(m.format('YYYY/MM/DD'));
+const FOOD_SHEET_NAME = 'webhook';
+const FOOD_LIST_SHEET_NAME = 'webhook2';
+const USER_SHEET_NAME = 'wait';
+
+/** 食品シートの列番号（1 始まり） */
+const FOOD_COL = {
+  USER_ID: 1,
+  IMAGE_ID: 2,
+  LABEL: 3,
+  EXPIRATION: 4,        // 賞味期限
+  ONE_DAY_BEFORE: 5,    // 前日
+  THREE_DAYS_BEFORE: 6, // 3日前
+  WAIT: 7,              // 返信待ち状態
+};
+
+let spreadsheet_ = null;
+
+function getSheet_(name) {
+  if (!spreadsheet_) {
+    spreadsheet_ = SpreadsheetApp.openById(getConfig_('SPREADSHEET_ID'));
+  }
+  return spreadsheet_.getSheetByName(name);
 }
 
-function appendToSheet(userID,lineImageUrl,label,expirainDate,wait) {
-  var m = Moment.moment(expirainDate);
-  var date1=m.format('YYYY/MM/DD');
-  var date2=m.date(m.date()+1).format('YYYY/MM/DD');
-  var date3=m.date(m.date()+2).format('YYYY/MM/DD');
-  sheet.appendRow([userID,lineImageUrl,label,date1,date2,date3,wait]);
+function foodSheet_() {
+  return getSheet_(FOOD_SHEET_NAME);
 }
 
-
-function getFromRowCol(sheetName, row, col) {
- var dat = sheet.getDataRange().getValues();
- return dat[row][col];
-}
-function getUserIdCell(row) {
- return sheet.getRange(row, 1);
-}
-function getLineImageUrl(row) {
- return sheet.getRange(row, 2);
-}
-function getLabelCell(row) {
- return sheet.getRange(row, 3);
+/** 賞味期限・前日・3日前の日付 */
+function reminderDates_(expirationDate) {
+  const m = Moment.moment(expirationDate, DATE_FORMAT);
+  return [
+    m.format(DATE_FORMAT),
+    m.clone().subtract(1, 'days').format(DATE_FORMAT),
+    m.clone().subtract(3, 'days').format(DATE_FORMAT),
+  ];
 }
 
-function getDateCell(row) {
- return sheet.getRange(row, 4);
+// ---- 1 行単位の操作 ----
+
+function appendFood(userId, imageId, label, expirationDate, wait) {
+  foodSheet_().appendRow([userId, imageId, label].concat(reminderDates_(expirationDate), [wait]));
 }
-//指定されたユーザーのすべての行を取得
-function getAll(userid){
-  var all="";
-  var count=0;
-  var dat = sheet2.getDataRange().getValues();
-  for(var i=0;i<dat.length; i++){
-    if(userid===dat[i][0]){
-    count++;
-      all=all+count+"："+dat[i][2]+"："+getYMD(dat[i][3])+"\n";
+
+function getFood(row) {
+  const values = foodSheet_().getRange(row, 1, 1, FOOD_COL.WAIT).getValues()[0];
+  return {
+    userId: values[FOOD_COL.USER_ID - 1],
+    imageId: values[FOOD_COL.IMAGE_ID - 1],
+    label: values[FOOD_COL.LABEL - 1],
+    expirationDate: formatDate_(values[FOOD_COL.EXPIRATION - 1]),
+  };
+}
+
+function setFoodWait(row, wait) {
+  foodSheet_().getRange(row, FOOD_COL.WAIT).setValue(wait);
+}
+
+function setFoodLabel(row, label) {
+  foodSheet_().getRange(row, FOOD_COL.LABEL).setValue(label);
+}
+
+function setFoodExpiration(row, expirationDate) {
+  foodSheet_().getRange(row, FOOD_COL.EXPIRATION, 1, 3).setValues([reminderDates_(expirationDate)]);
+}
+
+function deleteFood(row) {
+  foodSheet_().deleteRow(row);
+}
+
+// ---- 検索 ----
+
+/**
+ * 登録途中の行を探す
+ * @return {{wait: number, row: number}} 見つからなければ { wait: 0, row: 0 }
+ */
+function findPendingFood(userId) {
+  const data = foodSheet_().getDataRange().getValues();
+  for (let i = 0; i < data.length; i++) {
+    const wait = parseInt(data[i][FOOD_COL.WAIT - 1], 10);
+    if (data[i][FOOD_COL.USER_ID - 1] === userId && wait !== WAIT.NONE) {
+      return { wait: wait, row: i + 1 };
     }
   }
-   return all;
+  return { wait: WAIT.NONE, row: 0 };
 }
-function getAllDataNum(userid){
-  var count=0;
-  var dat = sheet.getDataRange().getValues();
-  for(var i=0;i<dat.length; i++){
-    if(userid===dat[i][0]){
-    count++;
+
+/** ユーザーの登録数 */
+function countFoods(userId) {
+  return foodSheet_().getDataRange().getValues()
+    .filter((r) => r[FOOD_COL.USER_ID - 1] === userId).length;
+}
+
+/** ユーザーの num 番目（1 始まり）の行番号。なければ 0 */
+function findFoodRowByNumber_(userId, num) {
+  const data = foodSheet_().getDataRange().getValues();
+  let count = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (data[i][FOOD_COL.USER_ID - 1] === userId && ++count === num) {
+      return i + 1;
     }
   }
-   return count;
+  return 0;
 }
-//列を削除
-function del(row){
-  sheet.deleteRows(row);
+
+function deleteFoodByNumber(userId, num) {
+  const row = findFoodRowByNumber_(userId, num);
+  if (row) {
+    deleteFood(row);
+  }
 }
-//指定されたユーザーの指定された列の削除
-function deleteRow(userid,num){
-  var count=0;
-  var dat = sheet.getDataRange().getValues();
-  for(var i=0;i<dat.length; i++){
-    if(userid===dat[i][0]){
-      count++;
-      if(count===num){
-        sheet.deleteRows(i+1);
+
+function getFoodImageIdByNumber(userId, num) {
+  const row = findFoodRowByNumber_(userId, num);
+  return row ? getFood(row).imageId : undefined;
+}
+
+/** 一覧表示用のテキスト（「番号：食品名：賞味期限」を改行区切り） */
+function listFoods(userId) {
+  return getSheet_(FOOD_LIST_SHEET_NAME).getDataRange().getValues()
+    .filter((r) => r[FOOD_COL.USER_ID - 1] === userId)
+    .map((r, i) => (i + 1) + '：' + r[FOOD_COL.LABEL - 1] + '：' + formatDate_(r[FOOD_COL.EXPIRATION - 1]) + '\n')
+    .join('');
+}
+
+/**
+ * 今日リマインドが必要なセルを探す
+ * @return {{row: number, col: number}[]} col は FOOD_COL.EXPIRATION / ONE_DAY_BEFORE / THREE_DAYS_BEFORE
+ */
+function findRemindTargets(dateText) {
+  const data = foodSheet_().getDataRange().getValues();
+  const targets = [];
+  [FOOD_COL.EXPIRATION, FOOD_COL.ONE_DAY_BEFORE, FOOD_COL.THREE_DAYS_BEFORE].forEach((col) => {
+    data.forEach((r, i) => {
+      const value = r[col - 1];
+      if (value instanceof Date && formatDate_(value) === dateText) {
+        targets.push({ row: i + 1, col: col });
       }
-    }
-  }
-  
-   return count;
-}
-//指定されたユーザーの指定された列の画像IDを取得
-function lookRow(userid,num){
-  var count=0;
-  var dat = sheet.getDataRange().getValues();
-  for(var i=0;i<dat.length; i++){
-    if(userid===dat[i][0]){
-      count++;
-      if(count===num){
-        var imageId=dat[i][1];
-      }
-    }
-  }
-  
-   return imageId;
-}
-//返信待ち状態の確認
-function searchWait(userId){
-  var dat = sheet.getDataRange().getValues();
-  for(var i=0;i<dat.length; i++){
-    if(userId===dat[i][0]){
-      if(parseInt(dat[i][6])!==0){
-        return [dat[i][6],i+1];
-      }
-  　} 
- }
- return [0,0];
-}
-
-//リマインドする必要がある行を今日の日付によって検索
-function searchDateRowCol(dateYMD) {
- //受け取ったシートのデータを二次元配列に取得
- var dat = sheet.getDataRange().getValues();
- var row=[];
- var col=[];
- var count=0;
- for(var c=3;c<6;c++){
-   for (var i = 0; i < dat.length; i++) {
-     var expirationDate=getYMD(dat[i][c])
-     if (expirationDate === dateYMD) {
-       row[count]=i+1;
-       col[count]=c+1;
-       count++;
-     }
-   }
- }
- return [row,col];
+    });
+  });
+  return targets;
 }

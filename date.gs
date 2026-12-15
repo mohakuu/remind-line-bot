@@ -1,181 +1,54 @@
-var moment = Moment.load();
+const DATE_FORMAT = 'YYYY/MM/DD';
 
-function getExpirationDate1(text){
-    // 年/月/日の形式のみ許容する
-    if(!text.match(/\d{4}\/\d{1,2}\/\d{1,2}/)){
-        return false;
-    } 
-    var d=text.match(/\d{4}\/\d{1,2}\/\d{1,2}/)
-    // 日付変換された日付が入力値と同じ事を確認
-    // new Date()の引数に不正な日付が入力された場合、相当する日付に変換されてしまうため
-    var m = Moment.moment(d[0]);  
-    if(m.year() !=  d[0].split("/")[0] 
-        || m.month() != d[0].split("/")[1] - 1 
-        || m.date() != d[0].split("/")[2]
-    ){
-        return false;
-    }
-
-    return m;
+/** 日付を YYYY/MM/DD 形式の文字列にする */
+function formatDate_(date) {
+  return Moment.moment(date).format(DATE_FORMAT);
 }
-function getExpirationDate2(text){
-    // 年/月/日の形式のみ許容する
-    if(!text.match(/\d{2}\/\d{1,2}\/\d{1,2}/)){
-        return false;
-    }
-    var d=text.match(/\d{2}\/\d{1,2}\/\d{1,2}/);
-    d[0]="20"+d[0];
-    // 日付変換された日付が入力値と同じ事を確認
-    var m = Moment.moment(d[0]);  
-    if(m.year() !=  d[0].split("/")[0] 
-        || m.month() != d[0].split("/")[1] - 1 
-        || m.date() != d[0].split("/")[2]
-    ){
-        return false;
-    }
 
-    return m;
+/** 今日の日付（YYYY/MM/DD） */
+function today_() {
+  return formatDate_(new Date());
 }
-function getExpirationDate3(text){
-    // 年/月の形式のみ許容する
-    if(!text.match(/\d{4}\/\d{1,2}/)){
-        return false;
-    } 
-    var d=text.match(/\d{4}\/\d{1,2}/);
-     var date=d[0];
-     d[0]=d[0]+"/28";//日付を月の最後の日付に設定
-    // 日付変換された日付が入力値と同じ事を確認
-    var m = Moment.moment(d[0]);  
-    if(m.year() !=  d[0].split("/")[0] 
-        || m.month() != d[0].split("/")[1] - 1 
-    ){
-        return false;
-    }
-    month=m.month();
-    switch (month-1) {
-      case 1:
-        date+="/31";
-        break;
-      case 2:
-        date+="/28";
-        break;
-      case 3:
-        date+="/31";
-        break;
-      case 4:
-        date+="/30";
-        break;
-      case 5:
-        date+="/31";
-        break;
-      case 6:
-        date+="/30";
-        break;
-      case 7:
-        date+="/31";
-        break;
-      case 8:
-        date+="/31";
-        break;
-      case 9:
-        date+="/30";
-        break;
-      case 10:
-        date+="/31";
-        break;
-      case 11:
-        date+="/30";
-        break;
-      case 12:
-        date+="/31";
-        break;
-      default:
-          break;
+
+/** YYYY/MM/DD 形式の日付が今日より前なら true */
+function isExpired_(dateText) {
+  return dateText < today_();
+}
+
+/** 年・月・日から日付を作る。存在しない日付なら null */
+function toDate_(year, month, day) {
+  const m = Moment.moment([Number(year), Number(month) - 1, Number(day)]);
+  return m.isValid() ? m : null;
+}
+
+/** 年・月からその月の末日を作る。存在しない月なら null */
+function toEndOfMonth_(year, month) {
+  const m = toDate_(year, month, 1);
+  return m ? m.endOf('month') : null;
+}
+
+// 上から順に試し、最初に正しい日付として読めたものを採用する
+const DATE_PATTERNS_ = [
+  { regex: /(\d{4})\/(\d{1,2})\/(\d{1,2})/, toDate: (m) => toDate_(m[1], m[2], m[3]) },        // YYYY/MM/DD
+  { regex: /(\d{2})\/(\d{1,2})\/(\d{1,2})/, toDate: (m) => toDate_('20' + m[1], m[2], m[3]) }, // YY/MM/DD
+  { regex: /(\d{4})\/(\d{1,2})/, toDate: (m) => toEndOfMonth_(m[1], m[2]) },                    // YYYY/MM（月末）
+  { regex: /(\d{2})\/(\d{1,2})/, toDate: (m) => toEndOfMonth_('20' + m[1], m[2]) },             // YY/MM（月末）
+];
+
+/**
+ * テキストから賞味期限を取り出す
+ * @return {string|false} YYYY/MM/DD 形式の日付。読み取れなければ false
+ */
+function parseExpirationDate(text) {
+  if (!text) {
+    return false;
   }
-    mn = Moment.moment(date);
-    return mn;
-}
-function getExpirationDate4(text){
-    // 年/月の形式のみ許容する
-    if(!text.match(/\d{2}\/\d{1,2}/)){
-        return false;
+  for (const pattern of DATE_PATTERNS_) {
+    const match = text.match(pattern.regex);
+    const date = match && pattern.toDate(match);
+    if (date) {
+      return date.format(DATE_FORMAT);
     }
-     var d=text.match(/\d{2}\/\d{1,2}/)
-     var date=d[0];
-     d[0]="20"+d[0]+"/28";//日付を月の最後の日付に設定
-    // 日付変換された日付が入力値と同じ事を確認
-   var m = Moment.moment(d[0]);  
-    if(m.year() !=  d[0].split("/")[0] 
-        || m.month() != d[0].split("/")[1] - 1 
-        || m.date() != d[0].split("/")[2]
-    ){
-        return false;
-    }month=m.month();
-    switch (month-1) {
-      case 1:
-        date+="/31";
-        break;
-      case 2:
-        date+="/28";
-        break;
-      case 3:
-        date+="/31";
-        break;
-      case 4:
-        date+="/30";
-        break;
-      case 5:
-        date+="/31";
-        break;
-      case 6:
-        date+="/30";
-        break;
-      case 7:
-        date+="/31";
-        break;
-      case 8:
-        date+="/31";
-        break;
-      case 9:
-        date+="/30";
-        break;
-      case 10:
-        date+="/31";
-        break;
-      case 11:
-        date+="/30";
-        break;
-      case 12:
-        date+="/31";
-        break;
-      default:
-          break;
-  }
-    mn = Moment.moment(date);
-    return mn;
-}
-
-function getExpirationDate(text){
-  // 空文字は無視
-  if(text == ""){
-    return false;  
-  }else if(getExpirationDate1(text)){
-    return getExpirationDate1(text).format('YYYY/MM/DD');
-  }else if(getExpirationDate2(text)){
-    return getExpirationDate2(text).format('YYYY/MM/DD');
-  }else if(getExpirationDate3(text)){
-    return getExpirationDate3(text).format('YYYY/MM/DD');
-  }else if(getExpirationDate4(text)){
-    return getExpirationDate4(text).format('YYYY/MM/DD');
   }
   return false;
-}
-
-//日付をYYYY/MM/DDに変換
-function getYMD(dt){
-  var y = dt.getFullYear();
-  var m = ("00" + (dt.getMonth()+1)).slice(-2);
-  var d = ("00" + dt.getDate()).slice(-2);
-  var result = y + "/" + m + "/" + d;
-  return result;
 }
